@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Database (local dev only — use migration script in production)
+*.db
+*.db-shm
+*.db-wal
+
+# Environment files
+.env.local
+.env.production
+
+# Misc
+.DS_Store
+*.pem
+npm-debug.log*
