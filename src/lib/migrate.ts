@@ -1,19 +1,15 @@
 /**
  * Run this once to create the database tables.
- * In production, replace with drizzle migrations via drizzle-kit.
- *
  * Usage: npx tsx src/lib/migrate.ts
  */
-import Database from "better-sqlite3";
-import path from "path";
+import { createClient } from "@libsql/client";
 
-const DB_PATH = process.env.DATABASE_URL ?? "./buildview.db";
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL!,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
 
-const sqlite = new Database(DB_PATH);
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
-
-sqlite.exec(`
+await client.executeMultiple(`
   CREATE TABLE IF NOT EXISTS tenants (
     id TEXT PRIMARY KEY,
     slug TEXT NOT NULL UNIQUE,
@@ -81,5 +77,5 @@ sqlite.exec(`
   CREATE INDEX IF NOT EXISTS idx_builds_status ON builds(status);
 `);
 
-console.log("✅ Database migrated successfully:", DB_PATH);
-sqlite.close();
+console.log("✅ Database migrated successfully");
+client.close();

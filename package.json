@@ -12,7 +12,7 @@
     "db:seed": "npx tsx src/lib/seed.ts"
   },
   "dependencies": {
-    "better-sqlite3": "^9.6.0",
+    "@libsql/client": "^0.17.0",
     "drizzle-orm": "^0.36.4",
     "konva": "^9.3.16",
     "next": "14.2.29",
@@ -27,7 +27,6 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.7",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",

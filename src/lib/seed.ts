@@ -2,12 +2,14 @@
  * Seeds a demo shop with sample wheel inventory.
  * Usage: npm run db:seed
  */
-import Database from "better-sqlite3";
+import { createClient } from "@libsql/client";
 import { randomUUID } from "crypto";
-import { createHash, randomBytes } from "crypto";
-import { pbkdf2Sync } from "crypto";
+import { randomBytes, pbkdf2Sync } from "crypto";
 
-const DB_PATH = process.env.DATABASE_URL ?? "./buildview.db";
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL!,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -15,34 +17,33 @@ function hashPassword(password: string): string {
   return `${salt}:${key.toString("hex")}`;
 }
 
-const sqlite = new Database(DB_PATH);
-sqlite.pragma("foreign_keys = ON");
-
-// Demo tenant
 const tenantId = randomUUID();
 const userId = randomUUID();
 const SLUG = "demo-shop";
 
 // Idempotent — skip if demo shop already exists
-const existing = sqlite.prepare("SELECT id FROM tenants WHERE slug = ?").get(SLUG);
-if (existing) {
+const existing = await client.execute({
+  sql: "SELECT id FROM tenants WHERE slug = ?",
+  args: [SLUG],
+});
+if (existing.rows.length > 0) {
   console.log("Demo shop already seeded. Skipping.");
-  sqlite.close();
+  client.close();
   process.exit(0);
 }
 
-sqlite.prepare(`
-  INSERT INTO tenants (id, slug, name, owner_email, plan, theme_color, cta_text, notify_email)
-  VALUES (?, ?, ?, ?, 'starter', '#c49020', 'Get a Free Quote', ?)
-`).run(tenantId, SLUG, "Demo Wheel Shop", "owner@demoshop.com", "owner@demoshop.com");
+await client.execute({
+  sql: `INSERT INTO tenants (id, slug, name, owner_email, plan, theme_color, cta_text, notify_email)
+        VALUES (?, ?, ?, ?, 'starter', '#c49020', 'Get a Free Quote', ?)`,
+  args: [tenantId, SLUG, "Demo Wheel Shop", "owner@demoshop.com", "owner@demoshop.com"],
+});
 
-sqlite.prepare(`
-  INSERT INTO users (id, tenant_id, email, name, password_hash, role)
-  VALUES (?, ?, ?, ?, ?, 'owner')
-`).run(userId, tenantId, "owner@demoshop.com", "Shop Owner", hashPassword("password123"));
+await client.execute({
+  sql: `INSERT INTO users (id, tenant_id, email, name, password_hash, role)
+        VALUES (?, ?, ?, ?, ?, 'owner')`,
+  args: [userId, tenantId, "owner@demoshop.com", "Shop Owner", hashPassword("password123")],
+});
 
-// Sample wheels — using placeholder transparent wheel images from a CDN
-// In production, shops upload their own wheel PNGs
 const sampleWheels = [
   {
     brand: "Vossen", name: "HF-5", finish: "Gloss Black", diameter: 20, width: 9,
@@ -94,31 +95,36 @@ const sampleWheels = [
   },
 ];
 
-const insertWheel = sqlite.prepare(`
-  INSERT INTO wheels (id, tenant_id, brand, name, finish, diameter, width, offset, bolt_pattern, price_each, image_front_url, image_angle_url)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`);
-
 for (const w of sampleWheels) {
-  insertWheel.run(
-    randomUUID(), tenantId,
-    w.brand, w.name, w.finish, w.diameter, w.width,
-    w.offset, w.boltPattern, w.priceEach,
-    w.imageFrontUrl, w.imageAngleUrl ?? null
-  );
+  await client.execute({
+    sql: `INSERT INTO wheels (id, tenant_id, brand, name, finish, diameter, width, offset, bolt_pattern, price_each, image_front_url, image_angle_url)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      randomUUID(), tenantId,
+      w.brand, w.name, w.finish, w.diameter, w.width,
+      w.offset, w.boltPattern, w.priceEach,
+      w.imageFrontUrl, w.imageAngleUrl ?? null,
+    ],
+  });
 }
 
-// Sample builds
-const insertBuild = sqlite.prepare(`
-  INSERT INTO builds (id, tenant_id, vehicle_year, vehicle_make, vehicle_model, vehicle_trim, tire_size, customer_email, customer_name, status)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`);
-
-insertBuild.run(randomUUID(), tenantId, 2022, "Toyota", "Camry", "SE", "235/40R19", "jane@example.com", "Jane Smith", "quote_requested");
-insertBuild.run(randomUUID(), tenantId, 2021, "Honda", "Accord", "Sport", "245/40R18", "mike@example.com", "Mike Johnson", "saved");
-insertBuild.run(randomUUID(), tenantId, 2023, "BMW", "3 Series", "M Sport", "255/35R19", null, null, "draft");
+await client.execute({
+  sql: `INSERT INTO builds (id, tenant_id, vehicle_year, vehicle_make, vehicle_model, vehicle_trim, tire_size, customer_email, customer_name, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  args: [randomUUID(), tenantId, 2022, "Toyota", "Camry", "SE", "235/40R19", "jane@example.com", "Jane Smith", "quote_requested"],
+});
+await client.execute({
+  sql: `INSERT INTO builds (id, tenant_id, vehicle_year, vehicle_make, vehicle_model, vehicle_trim, tire_size, customer_email, customer_name, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  args: [randomUUID(), tenantId, 2021, "Honda", "Accord", "Sport", "245/40R18", "mike@example.com", "Mike Johnson", "saved"],
+});
+await client.execute({
+  sql: `INSERT INTO builds (id, tenant_id, vehicle_year, vehicle_make, vehicle_model, vehicle_trim, tire_size, customer_email, customer_name, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  args: [randomUUID(), tenantId, 2023, "BMW", "3 Series", "M Sport", "255/35R19", null, null, "draft"],
+});
 
 console.log("✅ Seeded demo shop");
 console.log("   Login: owner@demoshop.com / password123");
 console.log("   Embed slug: demo-shop");
-sqlite.close();
+client.close();
